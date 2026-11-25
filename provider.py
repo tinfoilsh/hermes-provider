@@ -95,7 +95,8 @@ CATALOG = _Catalog()
 def classify(error: BaseException, **_: Any) -> dict[str, Any] | None:
     if isinstance(error, TinfoilRefused) or tinfoil_error(error) is not None:
         # Never retried, and never handed to a fallback provider: that would send the conversation elsewhere.
-        return {"reason": "ssl_cert_verification", "retryable": False, "should_fallback": False}
+        # "unknown" gets Hermes's neutral headline; its TLS reason blames a corporate proxy.
+        return {"reason": "unknown", "retryable": False, "should_fallback": False}
     return None
 
 

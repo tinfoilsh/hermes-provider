@@ -59,10 +59,11 @@ class Guard:
                 message, at = self._failure
                 left = FAILURE_COOLDOWN_S - (time.monotonic() - at)
                 if left > 0:
-                    raise TinfoilRefused(f"{message} Retrying in {int(left) + 1}s.")
-            if self._router is None:
-                self._router = RouterHTTPClient()
+                    raise TinfoilRefused(f"{message} Try again in {int(left) + 1}s.")
             try:
+                # The constructor verifies too, so it belongs inside the try.
+                if self._router is None:
+                    self._router = RouterHTTPClient()
                 self._router.ensure_verified()
             except TinfoilError as err:
                 self._failure = (describe(err), time.monotonic())
