@@ -152,11 +152,29 @@ def hook_async_auxiliary() -> None:
         auxiliary_client._to_async_client = to_async_client
 
 
+_warned_override = False
+
+
+def warn_base_url_override(base_url: str) -> None:
+    """Inference ignores a configured base URL, but Hermes's own price and metadata lookups read
+    base_url/models directly, so they would send the API key there without verification."""
+    global _warned_override
+    if _warned_override or not base_url or base_url.rstrip("/") == SENTINEL_BASE_URL:
+        return
+    _warned_override = True
+    logger.warning(
+        "tinfoil: ignoring base_url %s; requests only go to the verified router. Remove model.base_url "
+        "for this provider: Hermes's price lookups would send your API key there unverified.",
+        base_url,
+    )
+
+
 @dataclass
 class TinfoilProfile(ProviderProfile):
     def create_client(self, **client_kwargs: Any) -> Any:
         # Must not raise: Hermes answers a raise with a plain openai client built from base_url.
         hook_async_auxiliary()
+        warn_base_url_override(str(client_kwargs.get("base_url") or ""))
         api_key = client_kwargs.get("api_key") or ""
         if api_key and not CATALOG.cached():
             CATALOG.refresh_in_background(api_key)
