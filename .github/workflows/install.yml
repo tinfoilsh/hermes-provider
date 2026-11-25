@@ -1,0 +1,131 @@
+# Does the plugin still install, load and guard requests in Hermes?
+#
+# Hermes keeps working when a provider plugin fails to load or its client hook
+# stops being called: it builds a plain client from the provider's base URL.
+# A Hermes release can cause that without this repo changing, hence the
+# schedule.
+#
+# The assertion: the plugin points Hermes at a host that never resolves and
+# only its verified transport maps that to Tinfoil's router. So a request that
+# comes back with Tinfoil's own "Incorrect API key" went through the verified
+# client, and `hermes auth status tinfoil` reports the enclave it verified.
+name: Install test
+
+on:
+  schedule:
+    - cron: "0 14 * * *"
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  # The event is part of the key, so a push to main cannot replace a pending
+  # scheduled run in the same group.
+  group: install-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  # Superseding a pull request run is fine; cancelling the scheduled run would
+  # throw away the one whose failure opens an issue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # What we are about to ship, against the newest Hermes release and the oldest
+  # that plugin.yaml's requires_hermes claims.
+  tree:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        hermes: [latest, v0.23.0]
+    name: tree (hermes ${{ matrix.hermes }})
+    timeout-minutes: 30
+    env:
+      # Deliberately not a real key: Tinfoil rejecting it is the assertion, and
+      # nothing in this workflow should be able to spend money.
+      TINFOIL_API_KEY: tk_not_a_real_key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install Hermes (${{ matrix.hermes }})
+        env:
+          HERMES: ${{ matrix.hermes }}
+          GH_TOKEN: ${{ github.token }}
+        run: '"$GITHUB_WORKSPACE/.github/scripts/install-hermes.sh" "$HERMES"'
+
+      - name: A request goes through the verified client
+        run: '"$GITHUB_WORKSPACE/.github/scripts/assert-guarded.sh" "file://$GITHUB_WORKSPACE"'
+
+  # What users actually have. Between a fix landing on main and a release, this
+  # is the only leg that still reports the break they are hitting.
+  published:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    name: published (hermes latest)
+    timeout-minutes: 30
+    env:
+      TINFOIL_API_KEY: tk_not_a_real_key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install Hermes (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$GITHUB_WORKSPACE/.github/scripts/install-hermes.sh" latest'
+
+      # The README's install command.
+      - name: A request goes through the verified client
+        run: '"$GITHUB_WORKSPACE/.github/scripts/assert-guarded.sh" tinfoilsh/hermes-provider'
+
+  # A scheduled failure has to reach a person. A new issue emails repo watchers;
+  # a continuing failure comments rather than opening another one.
+  report:
+    name: report a scheduled failure
+    needs:
+      - tree
+      - published
+    if: |
+      always() &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      (needs.tree.result == 'failure' || needs.published.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write # open or comment on the issue announcing the break
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TREE: ${{ needs.tree.result }}
+          PUBLISHED: ${{ needs.published.result }}
+        run: |
+          title="Install test failing: the plugin does not guard requests in Hermes"
+          body=$(printf '%s\n' \
+            "The scheduled install test failed, which usually means a Hermes release changed how it loads provider plugins or builds their clients." \
+            "" \
+            "- working tree: \`$TREE\`" \
+            "- published plugin: \`$PUBLISHED\`" \
+            "- run: $RUN_URL" \
+            "" \
+            "If only the published leg failed, a fix is on main but not on the default branch users install from.")
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
