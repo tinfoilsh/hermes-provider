@@ -6,6 +6,8 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from providers.base import ProviderProfile
@@ -69,6 +71,18 @@ class _Catalog:
     def cached(self) -> list[dict[str, Any]]:
         with self._lock:
             return self._models
+
+    def refresh_in_background(self, api_key: str) -> None:
+        def run() -> None:
+            try:
+                self.get(api_key, 30.0)
+            except Exception as err:
+                logger.info("tinfoil: model list not refreshed: %s", err)
+
+        threading.Thread(target=run, name="tinfoil-catalog", daemon=True).start()
+
+    def row(self, model: str) -> dict[str, Any] | None:
+        return next((m for m in self.cached() if m["id"] == model), None)
 
     def clear(self) -> None:
         with self._lock:
@@ -142,8 +156,11 @@ class TinfoilProfile(ProviderProfile):
     def create_client(self, **client_kwargs: Any) -> Any:
         # Must not raise: Hermes answers a raise with a plain openai client built from base_url.
         hook_async_auxiliary()
+        api_key = client_kwargs.get("api_key") or ""
+        if api_key and not CATALOG.cached():
+            CATALOG.refresh_in_background(api_key)
         options = {k: client_kwargs[k] for k in ("timeout", "max_retries", "default_headers") if k in client_kwargs}
-        return make_client(api_key=client_kwargs.get("api_key") or "", **options)
+        return make_client(api_key=api_key, **options)
 
     def runtime_base_url(self, *, api_key: str, default: str, env_url: str) -> str | None:
         return SENTINEL_BASE_URL
@@ -167,10 +184,35 @@ class TinfoilProfile(ProviderProfile):
         CATALOG.clear()
 
     def get_model_context_length(self, model: str) -> int | None:
-        for m in CATALOG.cached():
-            if m["id"] == model and m.get("context_window"):
-                return int(m["context_window"])
+        row = CATALOG.row(model)
+        if row and row.get("context_window"):
+            return int(row["context_window"])
         return FALLBACK_MODELS.get(model, {}).get("context_window")
+
+    def get_usage_cost(self, model: str, usage: Any) -> Any | None:
+        # Answering here also keeps Hermes from probing base_url/models for prices.
+        from agent.usage_pricing import CostResult, format_cost_label
+
+        row = CATALOG.row(model)
+        pricing = row.get("pricing") if row else None
+        if not isinstance(pricing, dict):
+            return CostResult(amount_usd=None, status="unknown", source="none", label="n/a")
+
+        def rate(key: str, default: str = "inputTokenPricePer1M") -> Decimal:
+            value = pricing.get(key, pricing.get(default))
+            return Decimal(str(value or 0))
+
+        tokens = (
+            usage.input_tokens * rate("inputTokenPricePer1M")
+            + usage.cache_read_tokens * rate("cachedInputTokenPricePer1M")
+            + usage.cache_write_tokens * rate("inputTokenPricePer1M")
+            + usage.output_tokens * rate("outputTokenPricePer1M")
+        )
+        amount = tokens / Decimal(1_000_000) + usage.request_count * rate("requestPrice", "requestPrice")
+        return CostResult(
+            amount_usd=amount, status="estimated", source="provider_models_api", label=format_cost_label(amount),
+            fetched_at=datetime.now(UTC), pricing_version="tinfoil-models-api",
+        )
 
 
 PROFILE = TinfoilProfile(
