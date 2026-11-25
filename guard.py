@@ -160,7 +160,9 @@ class AsyncGuardedTransport(httpx.AsyncBaseTransport):
         except TinfoilError as err:
             raise GUARD.fail(err) from err
         return httpx.Response(
-            response.status_code, headers=response.headers, stream=_ThreadedStream(response),
+            response.status_code,
+            headers=response.headers,
+            stream=_ThreadedStream(response),
             extensions=response.extensions,
         )
 
@@ -175,6 +177,8 @@ def make_client(*, api_key: str, **options: Any) -> openai.OpenAI:
 
 def make_async_client(*, api_key: str, **options: Any) -> openai.AsyncOpenAI:
     return openai.AsyncOpenAI(
-        api_key=api_key, base_url=SENTINEL_BASE_URL, http_client=httpx.AsyncClient(transport=AsyncGuardedTransport()),
+        api_key=api_key,
+        base_url=SENTINEL_BASE_URL,
+        http_client=httpx.AsyncClient(transport=AsyncGuardedTransport()),
         **options,
     )

@@ -7,3 +7,10 @@ license = "Apache-2.0"
 dependencies = [
     "tinfoil>=0.16.0rc4,<0.17",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

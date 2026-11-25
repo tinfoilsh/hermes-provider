@@ -229,8 +229,12 @@ class TinfoilProfile(ProviderProfile):
         )
         amount = tokens / Decimal(1_000_000) + usage.request_count * rate("requestPrice", "requestPrice")
         return CostResult(
-            amount_usd=amount, status="estimated", source="provider_models_api", label=format_cost_label(amount),
-            fetched_at=datetime.now(UTC), pricing_version="tinfoil-models-api",
+            amount_usd=amount,
+            status="estimated",
+            source="provider_models_api",
+            label=format_cost_label(amount),
+            fetched_at=datetime.now(UTC),
+            pricing_version="tinfoil-models-api",
         )
 
 
@@ -245,9 +249,7 @@ PROFILE = TinfoilProfile(
     api_mode="chat_completions",
     supports_vision=True,
     fallback_models=tuple(FALLBACK_MODELS),
-    model_capabilities={
-        model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()
-    },
+    model_capabilities={model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()},
     auth_handler=auth,
     classify_api_error=classify,
 )
