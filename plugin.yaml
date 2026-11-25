@@ -7,3 +7,4 @@ author: Tinfoil
 license: Apache-2.0
 homepage: https://github.com/tinfoilsh/hermes-provider
 tags: [models, privacy]
+requires_hermes: ">=0.23.0"
