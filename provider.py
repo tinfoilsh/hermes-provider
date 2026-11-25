@@ -1,0 +1,192 @@
+"""The ``tinfoil`` provider profile: Tinfoil's models, served only through the verified transport in guard.py."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from providers.base import ProviderProfile
+from tinfoil import TinfoilError, tinfoil_error
+
+from .guard import GUARD, SENTINEL_BASE_URL, TinfoilRefused, make_async_client, make_client
+
+logger = logging.getLogger("tinfoil.hermes")
+
+CATALOG_TTL_S = 600.0
+
+# Shown when there is no key yet or the live list can't be fetched. Stale entries are harmless: the guard
+# still refuses every request until verification passes. Snapshot of /v1/models, 2026-11-25.
+FALLBACK_MODELS: dict[str, dict[str, Any]] = {
+    "deepseek-v4-1-flash": {"context_window": 1048576, "supports_vision": True, "supports_reasoning": True},
+    "glm-5-3": {"context_window": 1048576, "supports_reasoning": True},
+    "kimi-k3-1-pro": {"context_window": 262144, "supports_vision": True, "supports_reasoning": True},
+    "gemma4-31b": {"context_window": 262144, "supports_vision": True, "supports_reasoning": True},
+    "gpt-oss-120b": {"context_window": 131072, "supports_reasoning": True},
+    "llama3-3-70b": {"context_window": 131072},
+}
+
+
+def usable(raw: dict[str, Any]) -> bool:
+    """A coding agent must never be offered a model that can't call tools."""
+    if not raw.get("id"):
+        return False
+    if raw.get("type") not in (None, "chat"):
+        return False
+    endpoints = raw.get("endpoints")
+    if endpoints is not None and "/v1/chat/completions" not in endpoints:
+        return False
+    return raw.get("tool_calling") is not False
+
+
+class _Catalog:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._models: list[dict[str, Any]] = []
+        self._at = 0.0
+
+    def get(self, api_key: str | None, timeout: float) -> list[dict[str, Any]] | None:
+        with self._lock:
+            if self._models and time.monotonic() - self._at < CATALOG_TTL_S:
+                return self._models
+        if not api_key:
+            return None
+        router = GUARD.router()
+        try:
+            response = router.http_client.get(
+                router.base_url + "v1/models", headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout
+            )
+        except TinfoilError as err:
+            raise GUARD.fail(err) from err
+        response.raise_for_status()
+        models = [m for m in response.json().get("data", []) if usable(m)]
+        with self._lock:
+            self._models, self._at = models, time.monotonic()
+        return models
+
+    def cached(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return self._models
+
+    def clear(self) -> None:
+        with self._lock:
+            self._models, self._at = [], 0.0
+
+
+CATALOG = _Catalog()
+
+
+def classify(error: BaseException, **_: Any) -> dict[str, Any] | None:
+    if isinstance(error, TinfoilRefused) or tinfoil_error(error) is not None:
+        # Never retried, and never handed to a fallback provider: that would send the conversation elsewhere.
+        return {"reason": "ssl_cert_verification", "retryable": False, "should_fallback": False}
+    return None
+
+
+def print_status(status: dict[str, Any]) -> None:
+    if not status["verified"]:
+        print(f"Tinfoil: not verified. {status['reason']}")
+        return
+    print("Tinfoil: verified")
+    print(f"  router       {status['router']}")
+    print(f"  code         {status['config_repo']}@{status['code_tag']}")
+    print(f"  digest       {status['code_digest']}")
+    print(f"  TLS key      {status['tls_public_key_fp']}")
+    print(f"  verified at  {status['verified_at']}")
+    if status["expires_at"]:
+        print(f"  valid until  {status['expires_at']}")
+
+
+def auth(action: str, args: Any) -> bool:
+    """``hermes auth status tinfoil`` verifies now and prints what was proved; other actions stay Hermes's."""
+    if action != "status":
+        return False
+    print_status(GUARD.verify_now())
+    return True
+
+
+_async_hook = threading.Lock()
+_async_hooked = False
+
+
+def hook_async_auxiliary() -> None:
+    """Hermes rebuilds async auxiliary clients from a sync client's base_url and key, which would drop the
+    guarded transport. The rebuilt client would only reach the sentinel and fail, so this is for function,
+    not safety: hand Hermes a guarded async client instead."""
+    global _async_hooked
+    with _async_hook:
+        if _async_hooked:
+            return
+        _async_hooked = True
+        try:
+            from agent import auxiliary_client
+        except ImportError:
+            return
+        original = getattr(auxiliary_client, "_to_async_client", None)
+        if original is None:
+            logger.info("tinfoil: async auxiliary calls will be refused (no _to_async_client to hook)")
+            return
+
+        def to_async_client(sync_client: Any, model: str, *args: Any, **kwargs: Any) -> Any:
+            if getattr(sync_client, "_tinfoil_guarded", False):
+                return make_async_client(api_key=sync_client.api_key, max_retries=0), model
+            return original(sync_client, model, *args, **kwargs)
+
+        auxiliary_client._to_async_client = to_async_client
+
+
+@dataclass
+class TinfoilProfile(ProviderProfile):
+    def create_client(self, **client_kwargs: Any) -> Any:
+        # Must not raise: Hermes answers a raise with a plain openai client built from base_url.
+        hook_async_auxiliary()
+        options = {k: client_kwargs[k] for k in ("timeout", "max_retries", "default_headers") if k in client_kwargs}
+        return make_client(api_key=client_kwargs.get("api_key") or "", **options)
+
+    def runtime_base_url(self, *, api_key: str, default: str, env_url: str) -> str | None:
+        return SENTINEL_BASE_URL
+
+    def fetch_models(
+        self, *, api_key: str | None = None, base_url: str | None = None, timeout: float = 8.0
+    ) -> list[str] | None:
+        try:
+            models = CATALOG.get(api_key, timeout)
+        except Exception as err:
+            logger.warning("tinfoil: using the built-in model list: %s", err)
+            return None
+        return [m["id"] for m in models] if models else None
+
+    def probe_models(
+        self, *, base_url: str, api_key: str | None = None, timeout: float = 5.0
+    ) -> tuple[list[str] | None, str, str] | None:
+        return self.fetch_models(api_key=api_key, timeout=timeout), "tinfoil verified router", SENTINEL_BASE_URL
+
+    def invalidate_catalog_cache(self) -> None:
+        CATALOG.clear()
+
+    def get_model_context_length(self, model: str) -> int | None:
+        for m in CATALOG.cached():
+            if m["id"] == model and m.get("context_window"):
+                return int(m["context_window"])
+        return FALLBACK_MODELS.get(model, {}).get("context_window")
+
+
+PROFILE = TinfoilProfile(
+    name="tinfoil",
+    display_name="Tinfoil",
+    description="Private inference in verified hardware enclaves",
+    signup_url="https://dash.tinfoil.sh",
+    env_vars=("TINFOIL_API_KEY",),
+    base_url=SENTINEL_BASE_URL,
+    auth_type="api_key",
+    api_mode="chat_completions",
+    supports_vision=True,
+    fallback_models=tuple(FALLBACK_MODELS),
+    model_capabilities={
+        model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()
+    },
+    auth_handler=auth,
+    classify_api_error=classify,
+)
