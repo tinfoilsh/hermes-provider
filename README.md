@@ -1,0 +1,94 @@
+# Tinfoil provider for Hermes Agent
+
+Use [Tinfoil](https://tinfoil.sh)'s verifiably-private open models from
+[Hermes Agent](https://github.com/NousResearch/hermes-agent). Inference runs
+inside hardware secure enclaves that even Tinfoil cannot read into.
+
+[![Documentation](https://img.shields.io/badge/docs-tinfoil.sh-blue)](https://tinfoil.sh/coding-agents)
+
+## Setup
+
+Supports Hermes Agent 0.23.0 and later.
+
+1. Install the plugin:
+
+   ```bash
+   hermes plugins install tinfoilsh/hermes-provider
+   ```
+
+   Hermes asks before installing the plugin's one dependency, the
+   [`tinfoil` SDK](https://github.com/tinfoilsh/tinfoil-python), and then
+   whether to enable the plugin. Say yes to both.
+
+2. Pick Tinfoil and set your API key:
+
+   ```bash
+   hermes model
+   ```
+
+   Choose **Tinfoil**, paste your key from the
+   [Tinfoil Dashboard](https://dash.tinfoil.sh), then pick a model. For
+   headless use, set `TINFOIL_API_KEY` instead.
+
+3. Start Hermes, or run one prompt directly:
+
+   ```bash
+   hermes -z "explain this repo" --provider tinfoil -m gpt-oss-120b
+   ```
+
+## How verification works
+
+Before the first request, the plugin uses the `tinfoil` SDK to verify
+Tinfoil's inference router: it checks the enclave's attestation, confirms the
+running code against the release signed in Sigstore, and pins the TLS
+connection to the key the attestation vouches for. Every request then goes over
+that pinned connection, so only the verified enclave can read it.
+
+The plugin fails closed. If verification does not succeed, Hermes shows why and
+nothing is sent, including your API key, your prompts and your code. After a
+failure the plugin waits 30 seconds before verifying again. A refused request is
+never retried and never handed to a fallback provider.
+
+The same verified connection serves the model list and Hermes's side jobs
+(titles, context compression, vision), so they stay inside the enclave too.
+
+## Seeing the verification state
+
+```bash
+hermes auth status tinfoil
+```
+
+verifies now and prints what was proved:
+
+```
+Tinfoil: verified
+  router       router-0.tinfoil.sh
+  code         tinfoilsh/confidential-model-router@v0.0.179
+  digest       63ccf36e517f064725749c9feaf5c0521f4a4e8603398db9d7877f357757dfbc
+  TLS key      901136ba338c1a4f64673c7582ed1ad08cc5d51fdf9fecffdb2299d629439926
+  verified at  2026-11-25T21:52:27+00:00
+  valid until  2026-11-30T21:25:41+00:00
+```
+
+## Privacy notes
+
+- Privacy applies only while a Tinfoil model is active. If you switch to another
+  provider with `/model`, that provider receives the whole conversation. The
+  same goes for anything you route elsewhere yourself: an `auxiliary:` or
+  `fallback_providers:` entry naming another provider gets what Hermes sends it.
+- Don't set `model.base_url` for the Tinfoil provider. Requests ignore it and go
+  only to the verified router, but Hermes's price lookups would send your API
+  key to that address without verification. The plugin logs a warning if one is
+  set.
+- Hermes plugins run inside Hermes with your full permissions and see your
+  conversations. Only install plugins you trust.
+
+## Settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TINFOIL_API_KEY` | _(none)_ | Your `tk_…` key, for headless workflows. Not needed if you set it with `hermes model`. |
+
+## License
+
+Apache-2.0
