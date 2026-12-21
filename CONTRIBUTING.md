@@ -75,6 +75,16 @@ the same guard.
   `_model_flow_api_key_provider` with `_prompt_base_url_override` swapped
   out. The install test does not run it; after a Hermes upgrade, run
   `hermes model`, pick Tinfoil, and check that no base URL is asked for.
+- **Tinfoil Max is a second profile, `tinfoil-oauth` in `max.py`, not a second
+  credential on `tinfoil`.** Hermes rotates between the credentials in one provider's
+  pool, so an ended Max sign-in would silently move to the API key and its
+  billing. Don't rename it to `tinfoil-max`: the proxy-based Max plugin
+  registers that name, and the last plugin to register a name wins. Its
+  `registry_auth_type="api_key"` and `env_vars` keep an empty pool from
+  resolving to another provider, and its env var must never be
+  `TINFOIL_API_KEY`, which would seed an API key into the Max pool.
+  `__init__.py` registers it only if Hermes's PKCE helper imports, so a Hermes
+  that moves that module keeps the API-key provider.
 - **The plugin runs only in process.** A live client cannot cross the plugin
   host boundary, so with `plugins.isolation: host` Hermes 1.0 and later refuse
   to load the plugin and treat `tinfoil` as an unknown provider. Hermes 0.23
