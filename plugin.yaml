@@ -1,6 +1,6 @@
 name: tinfoil
 kind: model-provider
-version: 0.1.0
+version: 0.2.0
 manifest_version: 2
 description: Tinfoil's private models, sent only after the plugin verifies the enclave's attestation and pins its TLS key
 author: Tinfoil
