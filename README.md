@@ -27,9 +27,8 @@ Supports Hermes Agent 0.23.0 and later.
    ```
 
    Choose **Tinfoil**, paste your key from the
-   [Tinfoil Dashboard](https://dash.tinfoil.sh), press Enter to keep the
-   default base URL, then pick a model. For headless use, set
-   `TINFOIL_API_KEY` instead.
+   [Tinfoil Dashboard](https://dash.tinfoil.sh), then pick a model. For
+   headless use, set `TINFOIL_API_KEY` instead.
 
 3. Start Hermes, or run one prompt directly:
 

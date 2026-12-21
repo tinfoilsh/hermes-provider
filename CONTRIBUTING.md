@@ -71,6 +71,10 @@ the same guard.
   If a Hermes release renames it, async side jobs (vision, trajectory
   compression) fail closed at the sentinel rather than leak. The install test
   does not cover them; check by hand after a Hermes upgrade.
+- **`hermes model` reuses Hermes's private setup flow.** `setup_flow` calls
+  `_model_flow_api_key_provider` with `_prompt_base_url_override` swapped
+  out. The install test does not run it; after a Hermes upgrade, run
+  `hermes model`, pick Tinfoil, and check that no base URL is asked for.
 - **The plugin runs only in process.** A live client cannot cross the plugin
   host boundary, so with `plugins.isolation: host` Hermes 1.0 and later refuse
   to load the plugin and treat `tinfoil` as an unknown provider. Hermes 0.23
