@@ -82,9 +82,9 @@ Tinfoil: verified
   installing or upgrading, check that `hermes auth status tinfoil` reports a
   verified enclave.
 - Don't set `model.base_url` for the Tinfoil provider. Requests ignore it and go
-  only to the verified router, but Hermes's price lookups would send your API
-  key to that address without verification. The plugin logs a warning if one is
-  set.
+  only to the verified router, but Hermes's model metadata lookups would send
+  your API key to that address without verification. The plugin logs a warning
+  if one is set.
 - Hermes plugins run inside Hermes with your full permissions and see your
   conversations. Only install plugins you trust.
 

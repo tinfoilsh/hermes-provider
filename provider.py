@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlsplit
 
 from providers.base import ProviderProfile
 from tinfoil import TinfoilError, tinfoil_error
@@ -158,16 +159,17 @@ _warned_override = False
 
 
 def warn_base_url_override(base_url: str) -> None:
-    """Inference ignores a configured base URL, but Hermes's own price and metadata lookups read
+    """Inference ignores a configured base URL, but Hermes's own model metadata lookups read
     base_url/models directly, so they would send the API key there without verification."""
     global _warned_override
     if _warned_override or not base_url or base_url.rstrip("/") == SENTINEL_BASE_URL:
         return
     _warned_override = True
+    # Only the host: a URL can carry credentials.
     logger.warning(
-        "tinfoil: ignoring base_url %s; requests only go to the verified router. Remove model.base_url "
-        "for this provider: Hermes's price lookups would send your API key there unverified.",
-        base_url,
+        "tinfoil: ignoring the base_url on %s; requests only go to the verified router. Remove model.base_url "
+        "for this provider: Hermes's model metadata lookups would send your API key there unverified.",
+        urlsplit(base_url).hostname or "an invalid URL",
     )
 
 
