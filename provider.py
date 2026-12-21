@@ -20,11 +20,13 @@ logger = logging.getLogger("tinfoil.hermes")
 CATALOG_TTL_S = 600.0
 
 # Shown when there is no key yet or the live list can't be fetched. Stale entries are harmless: the guard
-# still refuses every request until verification passes. Snapshot of /v1/models, 2026-11-25.
+# still refuses every request until verification passes. Snapshot of /v1/models, 2026-12-21.
 FALLBACK_MODELS: dict[str, dict[str, Any]] = {
     "deepseek-v4-1-flash": {"context_window": 1048576, "supports_vision": True, "supports_reasoning": True},
+    "deepseek-v4-1-flash-1214": {"context_window": 1048576, "supports_vision": True, "supports_reasoning": True},
     "glm-5-3": {"context_window": 1048576, "supports_reasoning": True},
-    "kimi-k3-1-pro": {"context_window": 262144, "supports_vision": True, "supports_reasoning": True},
+    "kimi-k3-1-pro": {"context_window": 1048576, "supports_vision": True, "supports_reasoning": True},
+    "inkling-2-small": {"context_window": 524288, "supports_vision": True, "supports_reasoning": True},
     "gemma4-31b": {"context_window": 262144, "supports_vision": True, "supports_reasoning": True},
     "gpt-oss-120b": {"context_window": 131072, "supports_reasoning": True},
     "llama3-3-70b": {"context_window": 131072},
