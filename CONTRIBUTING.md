@@ -71,9 +71,14 @@ the same guard.
   If a Hermes release renames it, async side jobs (vision, trajectory
   compression) fail closed at the sentinel rather than leak. The install test
   does not cover them; check by hand after a Hermes upgrade.
-- **Plugin isolation does not apply.** With `plugins.isolation: host`, Hermes
-  still loads a profile that overrides `create_client` in process, because a
-  live client cannot cross the host boundary.
+- **The plugin runs only in process.** A live client cannot cross the plugin
+  host boundary, so with `plugins.isolation: host` Hermes 1.0 and later refuse
+  to load the plugin and treat `tinfoil` as an unknown provider. Hermes 0.23
+  loads it in process anyway.
+- **The client only re-verifies the router it first discovered.** On a
+  network failure the guard drops it, so the next request discovers a router
+  again. It is not closed, because other requests may still be streaming
+  from it.
 
 ## Checking the guard by hand
 

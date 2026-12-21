@@ -27,8 +27,9 @@ Supports Hermes Agent 0.23.0 and later.
    ```
 
    Choose **Tinfoil**, paste your key from the
-   [Tinfoil Dashboard](https://dash.tinfoil.sh), then pick a model. For
-   headless use, set `TINFOIL_API_KEY` instead.
+   [Tinfoil Dashboard](https://dash.tinfoil.sh), press Enter to keep the
+   default base URL, then pick a model. For headless use, set
+   `TINFOIL_API_KEY` instead.
 
 3. Start Hermes, or run one prompt directly:
 
@@ -81,6 +82,8 @@ Tinfoil: verified
   your `fallback_providers:` instead. Without any, the request fails. After
   installing or upgrading, check that `hermes auth status tinfoil` reports a
   verified enclave.
+- The plugin runs inside the Hermes process. With `plugins.isolation: host`,
+  Hermes refuses to load it, which has the same effect as a failed load.
 - Don't set `model.base_url` for the Tinfoil provider. Requests ignore it and go
   only to the verified router, but Hermes's model metadata lookups would send
   your API key to that address without verification. The plugin logs a warning
