@@ -76,6 +76,11 @@ Tinfoil: verified
   provider with `/model`, that provider receives the whole conversation. The
   same goes for anything you route elsewhere yourself: an `auxiliary:` or
   `fallback_providers:` entry naming another provider gets what Hermes sends it.
+- If the plugin fails to load, for example because its `tinfoil` dependency is
+  missing, Hermes no longer knows the Tinfoil provider and sends your request to
+  your `fallback_providers:` instead. Without any, the request fails. After
+  installing or upgrading, check that `hermes auth status tinfoil` reports a
+  verified enclave.
 - Don't set `model.base_url` for the Tinfoil provider. Requests ignore it and go
   only to the verified router, but Hermes's price lookups would send your API
   key to that address without verification. The plugin logs a warning if one is
