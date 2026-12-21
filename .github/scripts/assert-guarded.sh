@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # usage: assert-guarded.sh <plugin source>
 # <plugin source> is what `hermes plugins install` takes: a Git URL or owner/repo.
-# Installs the plugin into a fresh Hermes home, sends one prompt with a key that Tinfoil
-# rejects, and passes only if the rejection came back through the verified client.
+# Installs the plugin into a fresh Hermes home, sends one prompt each with an API key and a
+# Tinfoil Max token that Tinfoil rejects, and passes only if both rejections came back
+# through the verified client.
 set -euo pipefail
 
 source=$1
 home=$(mktemp -d)
 export HOME=$home HERMES_HOME=$home/.hermes
 export TINFOIL_API_KEY=${TINFOIL_API_KEY:-tk_not_a_real_key}
+# Set up front: Hermes's gateway keeps running between prompts with the environment it started with.
+export TINFOIL_MAX_ACCESS_TOKEN=${TINFOIL_MAX_ACCESS_TOKEN:-tk_not_a_real_key}
 cd "$home"
 
 hermes --version | head -1
@@ -33,4 +36,12 @@ grep -q "Incorrect API key" <<<"$out" ||
 status=$(hermes auth status tinfoil </dev/null 2>&1 || true)
 grep -q "Tinfoil: verified" <<<"$status" || { out=$status; fail "hermes auth status tinfoil did not report a verified enclave"; }
 echo "$status"
-echo "Tinfoil rejected the fake key through the verified client."
+
+# The Tinfoil Max profile must use the same verified client.
+out=$(timeout 300 hermes -z "Reply with the single word pong" --provider tinfoil-oauth -m gpt-oss-120b </dev/null 2>&1 || true)
+grep -q "tinfoil-oauth client created from provider profile.*base_url=https://enclave.tinfoil.invalid/v1" "$log" ||
+  fail "Hermes did not build its Tinfoil Max client from the plugin"
+grep -q "Incorrect API key" <<<"$out" ||
+  fail "the Tinfoil Max request did not reach Tinfoil through the verified client"
+
+echo "Tinfoil rejected the fake key and token through the verified client."
