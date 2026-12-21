@@ -267,22 +267,34 @@ class TinfoilProfile(ProviderProfile):
         )
 
 
+# Folds both sign-ins into one "Tinfoil" row of `hermes model`.
+PICKER_GROUP = ("tinfoil", "Tinfoil", "API key or Tinfoil Max subscription")
+
+
+def shared_settings() -> dict[str, Any]:
+    """Profile fields both sign-ins share; built per profile so neither can change the other's."""
+    return {
+        "signup_url": "https://dash.tinfoil.sh",
+        "base_url": SENTINEL_BASE_URL,
+        "api_mode": "chat_completions",
+        "supports_vision": True,
+        "fallback_models": tuple(FALLBACK_MODELS),
+        "model_capabilities": {model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()},
+        "classify_api_error": classify,
+        "picker_group": PICKER_GROUP,
+    }
+
+
 PROFILE = TinfoilProfile(
     name="tinfoil",
     display_name="Tinfoil",
     # Hermes's provider picker shows this line alone, so it has to name the provider.
     description="Tinfoil — private inference in verified hardware enclaves",
-    signup_url="https://dash.tinfoil.sh",
     env_vars=("TINFOIL_API_KEY",),
-    base_url=SENTINEL_BASE_URL,
     auth_type="api_key",
-    api_mode="chat_completions",
-    supports_vision=True,
-    fallback_models=tuple(FALLBACK_MODELS),
-    model_capabilities={model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()},
     auth_handler=auth,
-    classify_api_error=classify,
     model_setup_flow=setup_flow,
+    **shared_settings(),
 )
 # Hermes 1.0+: a create_client error propagates instead of falling back to a plain client built from base_url.
 # Set after construction because older Hermes has no such field.
