@@ -66,17 +66,28 @@ class Guard:
                     self._router = RouterHTTPClient()
                 self._router.ensure_verified()
             except TinfoilError as err:
-                self._failure = (describe(err), time.monotonic())
-                logger.warning("tinfoil: %s", self._failure[0])
-                raise TinfoilRefused(self._failure[0]) from err
+                raise self._record(err) from err
             self._failure = None
             return self._router
 
     def fail(self, err: TinfoilError) -> TinfoilRefused:
         with self._lock:
-            self._failure = (describe(err), time.monotonic())
-            logger.warning("tinfoil: %s", self._failure[0])
-            return TinfoilRefused(self._failure[0])
+            return self._record(err)
+
+    def forget(self, router: RouterHTTPClient) -> None:
+        """Rediscover on the next request: the client only re-verifies the router it first found, so one that went
+        away would otherwise fail every request until Hermes restarts. Not closed, as other requests may still be
+        streaming from it."""
+        with self._lock:
+            if self._router is router:
+                self._router = None
+
+    def _record(self, err: TinfoilError) -> TinfoilRefused:
+        self._failure = (describe(err), time.monotonic())
+        logger.warning("tinfoil: %s", self._failure[0])
+        if getattr(err, "category", "") == "network":
+            self._router = None
+        return TinfoilRefused(self._failure[0])
 
     def status(self) -> dict[str, Any]:
         """What the last verification proved, or why it failed. No network I/O."""
@@ -128,6 +139,9 @@ class GuardedTransport(httpx.BaseTransport):
             response = router.http_client.send(_retarget(request, router), stream=True)
         except TinfoilError as err:
             raise GUARD.fail(err) from err
+        except httpx.ConnectError:
+            GUARD.forget(router)
+            raise
         return httpx.Response(
             response.status_code, headers=response.headers, stream=response.stream, extensions=response.extensions
         )
@@ -159,6 +173,9 @@ class AsyncGuardedTransport(httpx.AsyncBaseTransport):
             response = await asyncio.to_thread(router.http_client.send, retargeted, stream=True)
         except TinfoilError as err:
             raise GUARD.fail(err) from err
+        except httpx.ConnectError:
+            GUARD.forget(router)
+            raise
         return httpx.Response(
             response.status_code,
             headers=response.headers,
