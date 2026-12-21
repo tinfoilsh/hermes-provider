@@ -125,6 +125,31 @@ def auth(action: str, args: Any) -> bool:
     return True
 
 
+_setup_lock = threading.Lock()
+
+
+def setup_flow(config: Any, current_model: str, args: Any) -> None:
+    """``hermes model`` for Tinfoil: Hermes's own API-key flow, with its base URL prompt answered by the sentinel so
+    a stale saved URL is replaced rather than kept. If Hermes renames the prompt, it simply shows again."""
+    from hermes_cli import model_setup_flows as flows
+
+    flow = getattr(flows, "_model_flow_api_key_provider", None)
+    if flow is None:
+        print("Tinfoil: this Hermes version changed its setup flow. Set TINFOIL_API_KEY, then run:")
+        print(f"  hermes config set model.provider {PROFILE.name}")
+        print("  hermes config set model.default <model>")
+        return
+    with _setup_lock:
+        prompt = getattr(flows, "_prompt_base_url_override", None)
+        if prompt is not None:
+            flows._prompt_base_url_override = lambda *_args, **_kwargs: SENTINEL_BASE_URL
+        try:
+            flow(config, PROFILE.name, current_model)
+        finally:
+            if prompt is not None:
+                flows._prompt_base_url_override = prompt
+
+
 _async_hook = threading.Lock()
 _async_hooked = False
 
@@ -257,6 +282,7 @@ PROFILE = TinfoilProfile(
     model_capabilities={model: {"supports_tools": True, **caps} for model, caps in FALLBACK_MODELS.items()},
     auth_handler=auth,
     classify_api_error=classify,
+    model_setup_flow=setup_flow,
 )
 # Hermes 1.0+: a create_client error propagates instead of falling back to a plain client built from base_url.
 # Set after construction because older Hermes has no such field.
