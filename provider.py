@@ -245,7 +245,8 @@ class TinfoilProfile(ProviderProfile):
 PROFILE = TinfoilProfile(
     name="tinfoil",
     display_name="Tinfoil",
-    description="Private inference in verified hardware enclaves",
+    # Hermes's provider picker shows this line alone, so it has to name the provider.
+    description="Tinfoil — private inference in verified hardware enclaves",
     signup_url="https://dash.tinfoil.sh",
     env_vars=("TINFOIL_API_KEY",),
     base_url=SENTINEL_BASE_URL,
