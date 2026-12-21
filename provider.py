@@ -255,3 +255,6 @@ PROFILE = TinfoilProfile(
     auth_handler=auth,
     classify_api_error=classify,
 )
+# Hermes 1.0+: a create_client error propagates instead of falling back to a plain client built from base_url.
+# Set after construction because older Hermes has no such field.
+PROFILE.strict_client = True

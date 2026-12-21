@@ -51,12 +51,13 @@ the same guard.
 ## Things that will bite you
 
 - **Hermes builds plain clients from the base URL in several places.** It does
-  so when `create_client` raises, when it rebuilds an async auxiliary client
-  from a sync one, in its price lookups and prompt-cache warmer, and in
-  `hermes doctor`. The sentinel is what keeps all of them from reaching Tinfoil
-  without verification: they fail at DNS. Seeing lookups of
-  `enclave.tinfoil.invalid` fail in the logs is expected. Never give the
-  profile a real base URL, and never let `create_client` raise.
+  so when `create_client` raises (before 1.0, which added `strict_client`),
+  when it rebuilds an async auxiliary client from a sync one, in its model
+  metadata lookups and prompt-cache warmer, and in `hermes doctor`. The
+  sentinel is what keeps all of them from reaching Tinfoil without
+  verification: they fail at DNS. Seeing lookups of `enclave.tinfoil.invalid`
+  fail in the logs is expected. Never give the profile a real base URL, and
+  never let `create_client` raise.
 - **`openai` 2.x wraps unknown exceptions.** An exception from the transport
   becomes a retried `APIConnectionError("Connection error.")` unless it is an
   `openai.OpenAIError`. That is why refusals raise `TinfoilRefused`, and why
