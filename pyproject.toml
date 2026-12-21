@@ -5,7 +5,7 @@ description = "Tinfoil model provider for Hermes Agent"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
-    "tinfoil>=0.16.0rc4,<0.17",
+    "tinfoil>=0.16.1,<0.17",
 ]
 
 [tool.ruff]
