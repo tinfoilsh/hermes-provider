@@ -268,7 +268,7 @@ class TinfoilProfile(ProviderProfile):
 
 
 # Folds both sign-ins into one "Tinfoil" row of `hermes model`.
-PICKER_GROUP = ("tinfoil", "Tinfoil", "API key or Tinfoil Max subscription")
+PICKER_GROUP = ("tinfoil", "Tinfoil", "API key or Tinfoil subscription")
 
 
 def shared_settings() -> dict[str, Any]:

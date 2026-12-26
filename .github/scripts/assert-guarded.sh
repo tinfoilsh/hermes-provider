@@ -11,7 +11,7 @@ home=$(mktemp -d)
 export HOME=$home HERMES_HOME=$home/.hermes
 export TINFOIL_API_KEY=${TINFOIL_API_KEY:-tk_not_a_real_key}
 # Set up front: Hermes's gateway keeps running between prompts with the environment it started with.
-export TINFOIL_MAX_ACCESS_TOKEN=${TINFOIL_MAX_ACCESS_TOKEN:-tk_not_a_real_key}
+export TINFOIL_OAUTH_ACCESS_TOKEN=${TINFOIL_OAUTH_ACCESS_TOKEN:-tk_not_a_real_key}
 cd "$home"
 
 hermes --version | head -1
@@ -40,8 +40,8 @@ echo "$status"
 # The Tinfoil Max profile must use the same verified client.
 out=$(timeout 300 hermes -z "Reply with the single word pong" --provider tinfoil-oauth -m gpt-oss-120b </dev/null 2>&1 || true)
 grep -q "tinfoil-oauth client created from provider profile.*base_url=https://enclave.tinfoil.invalid/v1" "$log" ||
-  fail "Hermes did not build its Tinfoil Max client from the plugin"
+  fail "Hermes did not build its Tinfoil subscription client from the plugin"
 grep -q "Incorrect API key" <<<"$out" ||
-  fail "the Tinfoil Max request did not reach Tinfoil through the verified client"
+  fail "the subscription request did not reach Tinfoil through the verified client"
 
 echo "Tinfoil rejected the fake key and token through the verified client."
