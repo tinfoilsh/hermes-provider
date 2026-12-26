@@ -31,10 +31,11 @@ Supports Hermes Agent 0.23.0 and later.
    - **Tinfoil**: paste your API key from the
      [Tinfoil Dashboard](https://dash.tinfoil.sh), then pick a model. For
      headless use, set `TINFOIL_API_KEY` instead.
-   - **Tinfoil subscription**: approve Hermes in your browser, then pick a model.
-     Requests use your Pro or Ultra subscription, and Hermes renews the sign-in by
-     itself. To sign in without the picker, run
-     `hermes auth add tinfoil-oauth`.
+   - **Sign in with Tinfoil**: choose **API credits** to pay per token or
+     use your Pro or Ultra subscription in the browser. You can set a spend
+     limit and expiration for the new API key. To sign in without the picker,
+     run `hermes auth add tinfoil-oauth`. To change billing, run
+     `hermes auth logout tinfoil-oauth` first.
 
 3. Start Hermes, or run one prompt directly:
 
@@ -42,7 +43,7 @@ Supports Hermes Agent 0.23.0 and later.
    hermes -z "explain this repo" --provider tinfoil -m gpt-oss-120b
    ```
 
-   With a subscription, use `--provider tinfoil-oauth`.
+   With browser sign-in, use `--provider tinfoil-oauth`.
 
 ## How verification works
 
@@ -108,7 +109,7 @@ Tinfoil: verified
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TINFOIL_API_KEY` | _(none)_ | Your `tk_…` key, for headless workflows. Not needed if you set it with `hermes model`. |
-| `TINFOIL_OAUTH_ACCESS_TOKEN` | _(none)_ | A subscription access token for the `tinfoil-oauth` provider. Not needed if you sign in with `hermes model` or `hermes auth add tinfoil-oauth`. |
+| `TINFOIL_OAUTH_ACCESS_TOKEN` | _(none)_ | An access token for the `tinfoil-oauth` provider. Not needed if you sign in with `hermes model` or `hermes auth add tinfoil-oauth`. |
 
 ## License
 

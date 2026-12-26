@@ -12,6 +12,6 @@ register_provider(PROFILE)
 try:
     from .subscription import SUBSCRIPTION_PROFILE
 except ImportError as err:
-    logging.getLogger("tinfoil.hermes").warning("tinfoil: subscription sign-in is unavailable: %s", err)
+    logging.getLogger("tinfoil.hermes").warning("tinfoil: browser sign-in is unavailable: %s", err)
 else:
     register_provider(SUBSCRIPTION_PROFILE)
