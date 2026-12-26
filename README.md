@@ -31,8 +31,8 @@ Supports Hermes Agent 0.23.0 and later.
    - **Tinfoil**: paste your API key from the
      [Tinfoil Dashboard](https://dash.tinfoil.sh), then pick a model. For
      headless use, set `TINFOIL_API_KEY` instead.
-   - **Tinfoil Max**: approve Hermes in your browser, then pick a model.
-     Requests use your Max subscription, and Hermes renews the sign-in by
+   - **Tinfoil subscription**: approve Hermes in your browser, then pick a model.
+     Requests use your Pro or Ultra subscription, and Hermes renews the sign-in by
      itself. To sign in without the picker, run
      `hermes auth add tinfoil-oauth`.
 
@@ -42,7 +42,7 @@ Supports Hermes Agent 0.23.0 and later.
    hermes -z "explain this repo" --provider tinfoil -m gpt-oss-120b
    ```
 
-   With Tinfoil Max, use `--provider tinfoil-oauth`.
+   With a subscription, use `--provider tinfoil-oauth`.
 
 ## How verification works
 
@@ -52,7 +52,7 @@ running code against the release signed in Sigstore, and pins the TLS
 connection to the key the attestation vouches for. Every request then goes over
 that pinned connection, so only the verified enclave can read it.
 
-Signing in to Tinfoil Max and renewing that sign-in talk to `api.tinfoil.sh`
+Signing in to Tinfoil and renewing that sign-in talk to `api.tinfoil.sh`
 directly, as any sign-in does. Requests made with it go over the same
 verified connection as API-key requests.
 
@@ -91,7 +91,7 @@ Tinfoil: verified
 - If Hermes can't use the Tinfoil provider, it sends your request to your
   `fallback_providers:` instead. That happens when the plugin fails to load,
   for example because its `tinfoil` dependency is missing, and when you have no
-  usable sign-in for it (no API key, or an ended Tinfoil Max sign-in). Without
+  usable sign-in for it (no API key, or an ended Tinfoil sign-in). Without
   any fallback provider, the request fails. After installing or upgrading,
   check that `hermes auth status tinfoil` reports a verified enclave.
 - The plugin runs inside the Hermes process. With `plugins.isolation: host`,
@@ -108,7 +108,7 @@ Tinfoil: verified
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TINFOIL_API_KEY` | _(none)_ | Your `tk_…` key, for headless workflows. Not needed if you set it with `hermes model`. |
-| `TINFOIL_MAX_ACCESS_TOKEN` | _(none)_ | A Tinfoil Max access token for the `tinfoil-oauth` provider. Not needed if you sign in with `hermes model` or `hermes auth add tinfoil-oauth`. |
+| `TINFOIL_OAUTH_ACCESS_TOKEN` | _(none)_ | A subscription access token for the `tinfoil-oauth` provider. Not needed if you sign in with `hermes model` or `hermes auth add tinfoil-oauth`. |
 
 ## License
 
