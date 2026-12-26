@@ -1,6 +1,6 @@
 [project]
 name = "tinfoil-hermes-provider"
-version = "0.3.0"
+version = "0.3.1"
 description = "Tinfoil model provider for Hermes Agent"
 requires-python = ">=3.11"
 license = "Apache-2.0"

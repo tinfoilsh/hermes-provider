@@ -11,7 +11,10 @@ from hermes_cli.auth_oauth_pkce_plugin import OAuthPKCEConfig, pkce_auth_handler
 from .guard import GUARD
 from .provider import TinfoilProfile, print_status, shared_settings
 
-DISPLAY_NAME = "Tinfoil subscription"
+DISPLAY_NAME = "Sign in with Tinfoil"
+PROVIDER = "tinfoil-oauth"
+BILLING_CHOICE = {"billing": "choose"}
+API_KEY_PREFIX = "tk_"
 TOKEN_ENV = ("TINFOIL_OAUTH_ACCESS_TOKEN",)
 
 # Sign-in and renewal talk to api.tinfoil.sh directly; requests made with the token use the verified transport.
@@ -22,13 +25,25 @@ SUBSCRIPTION_OAUTH = OAuthPKCEConfig(
     allowed_hosts=("api.tinfoil.sh",),
     redirect_path="/oauth/callback",
     scopes=("inference:api", "offline_access"),
-    label=DISPLAY_NAME,
+    extra_authorize_params=BILLING_CHOICE,
+    extra_token_params=BILLING_CHOICE,
+    label="Tinfoil",
 )
 _subscription_pkce = pkce_auth_handler(SUBSCRIPTION_OAUTH)
 
 
 def subscription_auth(action: str, args: Any) -> bool:
     """Hermes handles subscription sign-in, renewal and logout. ``status`` also verifies the enclave."""
+    if action == "add":
+        from agent.credential_pool import load_pool
+        from hermes_cli.auth_constants import AuthError
+
+        if load_pool(PROVIDER).entries():
+            raise AuthError(
+                f"Run `hermes auth logout {PROVIDER}` before switching billing methods.",
+                provider=PROVIDER,
+                code="already_connected",
+            )
     handled = _subscription_pkce(action, args)
     if action == "status":
         print_status(GUARD.verify_now())
@@ -40,6 +55,10 @@ def subscription_auth(action: str, args: Any) -> bool:
 class TinfoilSubscriptionProfile(TinfoilProfile):
     def get_usage_cost(self, model: str, usage: Any) -> Any | None:
         from agent.usage_pricing import CostResult
+        from hermes_cli.auth import read_credential_pool
+
+        if any((row.get("access_token") or "").startswith(API_KEY_PREFIX) for row in read_credential_pool(self.name)):
+            return super().get_usage_cost(model, usage)
 
         return CostResult(amount_usd=Decimal(0), status="included", source="none", label="included")
 
@@ -47,9 +66,9 @@ class TinfoilSubscriptionProfile(TinfoilProfile):
 # Its own profile, not a second credential on `tinfoil`: Hermes rotates within a pool, so an ended Max sign-in
 # would silently switch to the API key's billing. Not `tinfoil-max`, which the proxy-based Max plugin registers.
 SUBSCRIPTION_PROFILE = TinfoilSubscriptionProfile(
-    name="tinfoil-oauth",
+    name=PROVIDER,
     display_name=DISPLAY_NAME,
-    description="Use your Tinfoil Pro or Ultra subscription in verified hardware enclaves",
+    description="Use API credits or your subscription in verified Tinfoil enclaves",
     # An empty pool then fails resolution. Never TINFOIL_API_KEY, which would seed an API key into this pool.
     env_vars=TOKEN_ENV,
     auth_type="oauth_external",
