@@ -16,6 +16,7 @@ PROVIDER = "tinfoil-oauth"
 BILLING_CHOICE = {"billing": "choose"}
 API_KEY_PREFIX = "tk_"
 TOKEN_ENV = ("TINFOIL_OAUTH_ACCESS_TOKEN",)
+PROACTIVE_REFRESH_MARGIN_SECONDS = 600
 
 # Sign-in and renewal talk to api.tinfoil.sh directly; requests made with the token use the verified transport.
 SUBSCRIPTION_OAUTH = OAuthPKCEConfig(
@@ -84,3 +85,4 @@ SUBSCRIPTION_PROFILE = TinfoilSubscriptionProfile(
 SUBSCRIPTION_PROFILE.strict_client = True
 SUBSCRIPTION_PROFILE.secret_env_vars = TOKEN_ENV
 SUBSCRIPTION_PROFILE.single_use_refresh_token = True
+SUBSCRIPTION_PROFILE.proactive_refresh_margin_seconds = PROACTIVE_REFRESH_MARGIN_SECONDS
