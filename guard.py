@@ -126,7 +126,8 @@ def _retarget(request: httpx.Request, router: RouterHTTPClient, content: bytes |
         raise TinfoilRefused(f"Refused a Tinfoil request to {request.url.host}: only the verified router is allowed.")
     origin = httpx.URL(router.base_url)
     url = request.url.copy_with(scheme=origin.scheme, host=origin.host, port=origin.port)
-    headers = [(k, v) for k, v in request.headers.multi_items() if k.lower() != "host"]
+    headers = request.headers.copy()
+    headers["Host"] = origin.netloc.decode("ascii")
     if content is not None:
         return httpx.Request(request.method, url, headers=headers, content=content, extensions=request.extensions)
     return httpx.Request(request.method, url, headers=headers, stream=request.stream, extensions=request.extensions)
@@ -184,8 +185,14 @@ class AsyncGuardedTransport(httpx.AsyncBaseTransport):
         )
 
 
+class _GuardedOpenAI(openai.OpenAI):
+    @staticmethod
+    def HERMES_ASYNC_CLIENT(client: openai.OpenAI) -> openai.AsyncOpenAI:
+        return make_async_client(api_key=client.api_key, max_retries=0)
+
+
 def make_client(*, api_key: str, **options: Any) -> openai.OpenAI:
-    client = openai.OpenAI(
+    client = _GuardedOpenAI(
         api_key=api_key, base_url=SENTINEL_BASE_URL, http_client=httpx.Client(transport=GuardedTransport()), **options
     )
     client._tinfoil_guarded = True  # type: ignore[attr-defined]

@@ -23,11 +23,13 @@ It imports the plugin from a copy under `$HERMES_HOME/runtime/`, so a gateway
 that is still running keeps the old code. Wait for it to exit, or stop it,
 before testing a change.
 
-Lint and format:
+Lint, format and test with a Hermes source checkout and its virtual environment:
 
 ```bash
 uvx ruff check .
 uvx ruff format .
+uv pip install --python "$HERMES_SRC/.venv/bin/python" -r pyproject.toml
+PYTHONPATH="$HERMES_SRC" "$HERMES_SRC/.venv/bin/python" -m unittest discover -s tests
 ```
 
 ## How it fits together
@@ -50,14 +52,12 @@ the same guard.
 
 ## Things that will bite you
 
-- **Hermes builds plain clients from the base URL in several places.** It does
-  so when `create_client` raises (before 1.0, which added `strict_client`),
-  when it rebuilds an async auxiliary client from a sync one, in its model
-  metadata lookups and prompt-cache warmer, and in `hermes doctor`. The
+- **Hermes builds plain clients from the base URL in several places.** These
+  include model metadata lookups, the prompt-cache warmer and `hermes doctor`. The
   sentinel is what keeps all of them from reaching Tinfoil without
   verification: they fail at DNS. Seeing lookups of `enclave.tinfoil.invalid`
-  fail in the logs is expected. Never give the profile a real base URL, and
-  never let `create_client` raise.
+  fail in the logs is expected. Never give the profile a real base URL. Keep
+  `strict_client` enabled so client creation errors stop the request.
 - **`openai` 2.x wraps unknown exceptions.** An exception from the transport
   becomes a retried `APIConnectionError("Connection error.")` unless it is an
   `openai.OpenAIError`. That is why refusals raise `TinfoilRefused`, and why
@@ -67,14 +67,10 @@ the same guard.
 - **Depend on `tinfoil`, not `tinfoil[openai]`.** Hermes pins `openai`
   exactly, and the extra requires a newer major. The plugin only needs the
   HTTP client.
-- **The async auxiliary hook replaces `agent.auxiliary_client._to_async_client`.**
-  If a Hermes release renames it, async side jobs (vision, trajectory
-  compression) fail closed at the sentinel rather than leak. The install test
-  does not cover them; check by hand after a Hermes upgrade.
-- **`hermes model` reuses Hermes's private setup flow.** `setup_flow` calls
-  `_model_flow_api_key_provider` with `_prompt_base_url_override` swapped
-  out. The install test does not run it; after a Hermes upgrade, run
-  `hermes model`, pick Tinfoil, and check that no base URL is asked for.
+- **Hermes calls `HERMES_ASYNC_CLIENT` on the sync client's class** for
+  auxiliary work. Keep both clients on the same guard.
+- **`hermes model` uses Hermes's credential and model picker helpers.** The
+  plugin supplies the sentinel during selection and saves it as the endpoint.
 - **Keep subscription sign-in in its own profile, `tinfoil-oauth` in `subscription.py`.**
   Hermes rotates between credentials in one provider's pool, so an ended
   subscription sign-in could otherwise silently switch to API-key billing.
@@ -85,9 +81,8 @@ the same guard.
   `__init__.py` registers it only if Hermes's PKCE helper imports, so a Hermes
   that moves that module keeps the API-key provider.
 - **The plugin runs only in process.** A live client cannot cross the plugin
-  host boundary, so with `plugins.isolation: host` Hermes 1.0 and later refuse
-  to load the plugin and treat `tinfoil` as an unknown provider. Hermes 0.23
-  loads it in process anyway.
+  host boundary, so with `plugins.isolation: host` Hermes refuses to load the
+  plugin and treats `tinfoil` as an unknown provider.
 - **The client only re-verifies the router it first discovered.** On a
   network failure the guard drops it, so the next request discovers a router
   again. It is not closed, because other requests may still be streaming

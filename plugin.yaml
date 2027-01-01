@@ -1,10 +1,10 @@
 name: tinfoil
 kind: model-provider
-version: 0.3.2
+version: 0.4.0
 manifest_version: 2
 description: Tinfoil's private models, sent only after the plugin verifies the enclave's attestation and pins its TLS key
 author: Tinfoil
 license: Apache-2.0
 homepage: https://github.com/tinfoilsh/hermes-provider
 tags: [models, privacy]
-requires_hermes: ">=0.23.0"
+requires_hermes: ">=1.1.2"

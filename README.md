@@ -8,7 +8,7 @@ inside hardware secure enclaves that even Tinfoil cannot read into.
 
 ## Setup
 
-Supports Hermes Agent 0.23.0 and later.
+Requires Hermes Agent 1.1.2 or later.
 
 1. Install the plugin:
 
@@ -44,6 +44,46 @@ Supports Hermes Agent 0.23.0 and later.
    ```
 
    With browser sign-in, use `--provider tinfoil-oauth`.
+
+## Voice (optional)
+
+Install the voice plugin alongside the model plugin
+(0.4.0 or later). It uses the same verified router and sign-in without a local
+proxy. It transcribes recordings and returns spoken replies as WAV audio.
+Messaging platforms receive audio attachments. Live WebSocket transcription
+is unsupported.
+
+```bash
+hermes plugins install tinfoilsh/hermes-provider/voice --enable
+hermes plugins list
+```
+
+**Check that `tinfoil-voice` loaded before enabling spoken replies.** If it
+is missing or disabled, Hermes can send text to Edge TTS when it encounters
+an unknown provider name. Turn off spoken replies before disabling the
+plugin. A failed Tinfoil verification inside the plugin stops the request.
+
+For API-key sign-in, set these sections in `~/.hermes/config.yaml`:
+
+```yaml
+stt:
+  provider: tinfoil
+  streaming: false
+  tinfoil:
+    model: voxtral-small-24b
+tts:
+  provider: tinfoil
+  model: voxtral-tts
+  voice: neutral_female
+  tinfoil:
+    max_text_length: 2000
+```
+
+For browser sign-in, replace `tinfoil` with `tinfoil-oauth` in both provider
+values and both section names. Remove any `tts.use_gateway` or
+`tts.streaming.provider` overrides that would route speech elsewhere.
+You can also use `whisper-large-v3-turbo` for transcription or `qwen3-tts`
+with `voice: serena` for speech. See [voices and input limits](https://docs.tinfoil.sh/guides/processing-audio).
 
 ## How verification works
 

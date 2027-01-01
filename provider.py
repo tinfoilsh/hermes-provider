@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from providers.base import ProviderProfile
 from tinfoil import TinfoilError, tinfoil_error
 
-from .guard import GUARD, SENTINEL_BASE_URL, TinfoilRefused, make_async_client, make_client
+from .guard import GUARD, SENTINEL_BASE_URL, TinfoilRefused, make_client
 
 logger = logging.getLogger("tinfoil.hermes")
 
@@ -125,59 +125,31 @@ def auth(action: str, args: Any) -> bool:
     return True
 
 
-_setup_lock = threading.Lock()
-
-
 def setup_flow(config: Any, current_model: str, args: Any) -> None:
-    """``hermes model`` for Tinfoil: Hermes's own API-key flow, with its base URL prompt answered by the sentinel so
-    a stale saved URL is replaced rather than kept. If Hermes renames the prompt, it simply shows again."""
-    from hermes_cli import model_setup_flows as flows
+    """Use Hermes's credential and model pickers with a fixed endpoint throughout setup."""
+    from hermes_cli.auth import PROVIDER_REGISTRY
+    from hermes_cli.model_setup_flows_common import _ensure_flow_api_key, _finish_model, _pick_model_or_prompt
+    from hermes_cli.models import probe_profile_catalog
 
-    flow = getattr(flows, "_model_flow_api_key_provider", None)
-    if flow is None:
-        print("Tinfoil: this Hermes version changed its setup flow. Set TINFOIL_API_KEY, then run:")
-        print(f"  hermes config set model.provider {PROFILE.name}")
-        print("  hermes config set model.default <model>")
+    _, api_key, abort = _ensure_flow_api_key(PROFILE.name, PROVIDER_REGISTRY[PROFILE.name])
+    if abort:
         return
-    with _setup_lock:
-        prompt = getattr(flows, "_prompt_base_url_override", None)
-        if prompt is not None:
-            flows._prompt_base_url_override = lambda *_args, **_kwargs: SENTINEL_BASE_URL
-        try:
-            flow(config, PROFILE.name, current_model)
-        finally:
-            if prompt is not None:
-                flows._prompt_base_url_override = prompt
-
-
-_async_hook = threading.Lock()
-_async_hooked = False
-
-
-def hook_async_auxiliary() -> None:
-    """Hermes rebuilds async auxiliary clients from a sync client's base_url and key, which would drop the
-    guarded transport. The rebuilt client would only reach the sentinel and fail, so this is for function,
-    not safety: hand Hermes a guarded async client instead."""
-    global _async_hooked
-    with _async_hook:
-        if _async_hooked:
-            return
-        _async_hooked = True
-        try:
-            from agent import auxiliary_client
-        except ImportError:
-            return
-        original = getattr(auxiliary_client, "_to_async_client", None)
-        if original is None:
-            logger.info("tinfoil: async auxiliary calls will be refused (no _to_async_client to hook)")
-            return
-
-        def to_async_client(sync_client: Any, model: str, *args: Any, **kwargs: Any) -> Any:
-            if getattr(sync_client, "_tinfoil_guarded", False):
-                return make_async_client(api_key=sync_client.api_key, max_retries=0), model
-            return original(sync_client, model, *args, **kwargs)
-
-        auxiliary_client._to_async_client = to_async_client
+    models = probe_profile_catalog(PROFILE.name, PROFILE, api_key, SENTINEL_BASE_URL)
+    selected = _pick_model_or_prompt(
+        models,
+        "Model name: ",
+        current_model=current_model,
+        confirm_provider=PROFILE.name,
+        confirm_base_url=SENTINEL_BASE_URL,
+        confirm_api_key=api_key,
+    )
+    _finish_model(
+        selected,
+        PROFILE.name,
+        f"Default model set to: {selected} (via {PROFILE.display_name})",
+        base_url=SENTINEL_BASE_URL,
+        drop_api_mode=True,
+    )
 
 
 _warned_override = False
@@ -200,9 +172,17 @@ def warn_base_url_override(base_url: str) -> None:
 
 @dataclass
 class TinfoilProfile(ProviderProfile):
+    def voice_client(self) -> Any:
+        from agent.credential_pool import load_pool
+
+        # Hermes selects and renews credentials within this profile's billing method.
+        entry = load_pool(self.name).select()
+        if entry is None or not entry.runtime_api_key:
+            raise TinfoilRefused(f"Sign in to {self.name} with `hermes model` before using voice.")
+        return make_client(api_key=entry.runtime_api_key, max_retries=0)
+
     def create_client(self, **client_kwargs: Any) -> Any:
         # Must not raise: Hermes answers a raise with a plain openai client built from base_url.
-        hook_async_auxiliary()
         warn_base_url_override(str(client_kwargs.get("base_url") or ""))
         api_key = client_kwargs.get("api_key") or ""
         if api_key and not CATALOG.cached():
@@ -276,6 +256,7 @@ def shared_settings() -> dict[str, Any]:
     return {
         "signup_url": "https://dash.tinfoil.sh",
         "base_url": SENTINEL_BASE_URL,
+        "relay_aware_catalog": True,
         "api_mode": "chat_completions",
         "supports_vision": True,
         "fallback_models": tuple(FALLBACK_MODELS),

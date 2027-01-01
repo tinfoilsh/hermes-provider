@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hermes: [latest, v0.23.0]
+        hermes: [latest, v1.1.2]
     name: tree (hermes ${{ matrix.hermes }})
     timeout-minutes: 30
     env:
@@ -61,6 +61,11 @@ jobs:
 
       - name: A request goes through the verified client
         run: '"$GITHUB_WORKSPACE/.github/scripts/assert-guarded.sh" "file://$GITHUB_WORKSPACE"'
+
+      - name: Test chat and voice routing
+        run: |
+          uv pip install --python "$RUNNER_TEMP/hermes/bin/python" -r pyproject.toml
+          PYTHONPATH="$RUNNER_TEMP/hermes-src" "$RUNNER_TEMP/hermes/bin/python" -m unittest discover -s tests
 
   # What users actually have. Between a fix landing on main and a release, this
   # is the only leg that still reports the break they are hitting.
