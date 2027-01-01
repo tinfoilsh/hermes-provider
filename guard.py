@@ -185,8 +185,14 @@ class AsyncGuardedTransport(httpx.AsyncBaseTransport):
         )
 
 
+class _GuardedOpenAI(openai.OpenAI):
+    @staticmethod
+    def HERMES_ASYNC_CLIENT(client: openai.OpenAI) -> openai.AsyncOpenAI:
+        return make_async_client(api_key=client.api_key, max_retries=0)
+
+
 def make_client(*, api_key: str, **options: Any) -> openai.OpenAI:
-    client = openai.OpenAI(
+    client = _GuardedOpenAI(
         api_key=api_key, base_url=SENTINEL_BASE_URL, http_client=httpx.Client(transport=GuardedTransport()), **options
     )
     client._tinfoil_guarded = True  # type: ignore[attr-defined]

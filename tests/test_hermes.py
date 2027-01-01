@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import os
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import wave
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 API_KEY = "test-api-key"
 BROWSER_TOKEN = "test-browser-token"
 ROUTER = "https://router.example.invalid/"
+CHAT = "gpt-oss-120b"
+SENTINEL = "https://enclave.tinfoil.invalid/v1"
 
 
 def silence():
@@ -27,7 +31,7 @@ def silence():
     return data.getvalue()
 
 
-class VoiceTests(unittest.TestCase):
+class HermesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.home = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
@@ -69,12 +73,73 @@ class VoiceTests(unittest.TestCase):
         self.router = SimpleNamespace(base_url=ROUTER, http_client=transport, ensure_verified=lambda: None)
         self.enterContext(patch.object(self.guard, "_router", self.router))
         self.enterContext(patch.object(self.guard, "_failure", None))
+        self.profile.invalidate_catalog_cache()
 
     def respond(self, request):
         self.requests.append(request)
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": CHAT, "type": "chat"}]})
+        if request.url.path == "/v1/chat/completions":
+            return httpx.Response(
+                200, stream=httpx.ByteStream(b'{"choices":[]}'), headers={"Content-Type": "application/json"}
+            )
         if request.url.path == "/v1/audio/transcriptions":
             return httpx.Response(200, json={"text": "hello"})
         return httpx.Response(200, content=silence(), headers={"Content-Type": "audio/wav"})
+
+    def test_manual_install_refuses_older_hermes_before_registration(self):
+        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from providers import get_provider_profile, plugin_load_error
+
+        older = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(self.home / "plugins" / "tinfoil", older / "plugins" / "tinfoil")
+        self.addCleanup(reset_hermes_home_override, set_hermes_home_override(older))
+        with patch("hermes_cli.plugins_manifest.running_hermes_version", return_value="1.1.1"):
+            self.assertIsNone(get_provider_profile("tinfoil"))
+            self.assertIsNone(get_provider_profile("tinfoil-oauth"))
+            self.assertIn("requires hermes >=1.1.2", plugin_load_error("tinfoil"))
+
+    def test_setup_replaces_saved_endpoint_without_overriding_hermes(self):
+        from hermes_cli import model_setup_flows
+        from hermes_cli.config import load_config, save_config
+
+        config = load_config()
+        config["model"] = {"provider": "tinfoil", "base_url": "https://other.example.invalid/v1"}
+        save_config(config)
+        prompt = model_setup_flows._prompt_base_url_override
+
+        def select(models, **kwargs):
+            self.assertIs(model_setup_flows._prompt_base_url_override, prompt)
+            self.assertEqual(kwargs["confirm_base_url"], SENTINEL)
+            self.assertIn(CHAT, models)
+            return CHAT
+
+        with (
+            patch("hermes_cli.main_provider_setup._ask", return_value="k"),
+            patch("hermes_cli.auth._prompt_model_selection", select),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.profile.model_setup_flow(config, CHAT, None)
+        saved = load_config()["model"]
+        self.assertEqual(saved["base_url"], SENTINEL)
+        self.assertEqual(saved["default"], CHAT)
+        self.assertEqual([str(req.url) for req in self.requests], [ROUTER + "v1/models"])
+
+    def test_hermes_builds_a_guarded_auxiliary_client_without_global_hooks(self):
+        from agent import auxiliary_client
+
+        async def request(client):
+            async_client, model = auxiliary_client._to_async_client(client, CHAT, is_vision=True)
+            async with async_client:
+                await async_client.chat.completions.create(model=model, messages=[{"role": "user", "content": "test"}])
+
+        convert = auxiliary_client._to_async_client
+        self.profile.fetch_models(api_key=API_KEY)
+        with self.profile.create_client(api_key=API_KEY) as client:
+            self.assertIs(auxiliary_client._to_async_client, convert)
+            asyncio.run(request(client))
+        self.assertEqual(str(self.requests[-1].url), ROUTER + "v1/chat/completions")
+        self.assertEqual(self.requests[-1].headers["authorization"], f"Bearer {API_KEY}")
 
     def test_hermes_routes_recordings_and_replies_with_separate_sign_ins(self):
         from speech.transcription.transcriber import transcribe_audio

@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hermes: [latest, v0.23.0]
+        hermes: [latest, v1.1.2]
     name: tree (hermes ${{ matrix.hermes }})
     timeout-minutes: 30
     env:
@@ -63,7 +63,6 @@ jobs:
         run: '"$GITHUB_WORKSPACE/.github/scripts/assert-guarded.sh" "file://$GITHUB_WORKSPACE"'
 
       - name: Test chat and voice routing
-        if: matrix.hermes == 'latest'
         run: |
           uv pip install --python "$RUNNER_TEMP/hermes/bin/python" -r pyproject.toml
           PYTHONPATH="$RUNNER_TEMP/hermes-src" "$RUNNER_TEMP/hermes/bin/python" -m unittest discover -s tests

@@ -8,7 +8,7 @@ inside hardware secure enclaves that even Tinfoil cannot read into.
 
 ## Setup
 
-Supports Hermes Agent 0.23.0 and later.
+Requires Hermes Agent 1.1.2 or later.
 
 1. Install the plugin:
 
@@ -47,7 +47,7 @@ Supports Hermes Agent 0.23.0 and later.
 
 ## Voice (optional)
 
-On Hermes 1.1.2 or later, install the voice plugin alongside the model plugin
+Install the voice plugin alongside the model plugin
 (0.4.0 or later). It uses the same verified router and sign-in without a local
 proxy. It transcribes recordings and returns spoken replies as WAV audio.
 Messaging platforms receive audio attachments. Live WebSocket transcription
