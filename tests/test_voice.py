@@ -85,10 +85,10 @@ class VoiceTests(unittest.TestCase):
         result = json.loads(text_to_speech_tool("hello", output_path=str(self.output)))
         self.assertTrue(result["success"], result)
         delivered = Path(result["file_path"])
-        if result["voice_compatible"]:
-            self.assertIn(b"OpusHead", delivered.read_bytes())
-        else:
-            self.assertEqual(delivered.read_bytes(), silence())
+        self.assertEqual(delivered.read_bytes(), silence())
+        self.assertEqual(list(self.output.parent.iterdir()), [delivered])
+        if os.name == "posix":
+            self.assertEqual(delivered.stat().st_mode & 0o077, 0)
         upload, speech = self.requests
         self.assertEqual(str(upload.url), ROUTER + "v1/audio/transcriptions")
         self.assertEqual(upload.headers["authorization"], f"Bearer {API_KEY}")
@@ -119,6 +119,13 @@ class VoiceTests(unittest.TestCase):
                 self.tts.synthesize("hello", str(self.output))
         self.assertEqual(self.requests, [])
         self.assertFalse(self.output.with_suffix(".wav").exists())
+
+    def test_wav_output_never_overwrites_a_neighboring_file(self):
+        existing = self.output.with_suffix(".wav")
+        existing.write_bytes(b"original")
+        with self.assertRaisesRegex(RuntimeError, "writable WAV path"):
+            self.tts.synthesize("hello", str(self.output))
+        self.assertEqual(existing.read_bytes(), b"original")
 
     def test_missing_chat_plugin_or_browser_sign_in_never_uses_api_key(self):
         with patch("providers.get_provider_profile", return_value=None):

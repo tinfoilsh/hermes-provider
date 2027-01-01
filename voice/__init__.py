@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import os
+import stat
 import wave
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,6 +17,7 @@ SIGN_INS = {"tinfoil": "Tinfoil (API key)", "tinfoil-oauth": "Tinfoil (browser s
 TRANSCRIPTION_MODELS = ("voxtral-small-24b", "whisper-large-v3-turbo")
 DEFAULT_VOICES = {"voxtral-tts": "neutral_female", "qwen3-tts": "serena"}
 WAV = "wav"
+PRIVATE_AUDIO_MODE = stat.S_IRUSR | stat.S_IWUSR
 
 
 class VoiceError(RuntimeError):
@@ -97,8 +100,6 @@ class Transcription(_Voice, TranscriptionProvider):
 
 
 class Speech(_Voice, TTSProvider):
-    voice_compatible = True
-
     def list_models(self) -> list[dict[str, str]]:
         return [{"id": model} for model in DEFAULT_VOICES]
 
@@ -116,8 +117,11 @@ class Speech(_Voice, TTSProvider):
                 if not recording.readframes(1):
                     raise VoiceError("Tinfoil returned empty speech.")
         path = Path(output_path).with_suffix(f".{WAV}")
-        with path.open("xb") as output:
-            output.write(data)
+        try:
+            with open(path, "xb", opener=lambda name, flags: os.open(name, flags, PRIVATE_AUDIO_MODE)) as output:
+                output.write(data)
+        except OSError:
+            raise VoiceError("Cannot save Tinfoil speech. Choose a new, writable WAV path.") from None
         return str(path)
 
 

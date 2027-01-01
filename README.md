@@ -49,8 +49,9 @@ Supports Hermes Agent 0.23.0 and later.
 
 On Hermes 1.1.2 or later, install the voice plugin alongside the model plugin
 (0.4.0 or later). It uses the same verified router and sign-in without a local
-proxy. It supports recorded speech and spoken replies, including voice notes.
-Live WebSocket transcription is unsupported.
+proxy. It transcribes recordings and returns spoken replies as WAV audio.
+Messaging platforms receive audio attachments. Live WebSocket transcription
+is unsupported.
 
 ```bash
 hermes plugins install tinfoilsh/hermes-provider/voice --enable
