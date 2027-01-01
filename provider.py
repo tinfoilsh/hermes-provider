@@ -200,6 +200,15 @@ def warn_base_url_override(base_url: str) -> None:
 
 @dataclass
 class TinfoilProfile(ProviderProfile):
+    def voice_client(self) -> Any:
+        from agent.credential_pool import load_pool
+
+        # Hermes selects and renews credentials within this profile's billing method.
+        entry = load_pool(self.name).select()
+        if entry is None or not entry.runtime_api_key:
+            raise TinfoilRefused(f"Sign in to {self.name} with `hermes model` before using voice.")
+        return make_client(api_key=entry.runtime_api_key, max_retries=0)
+
     def create_client(self, **client_kwargs: Any) -> Any:
         # Must not raise: Hermes answers a raise with a plain openai client built from base_url.
         hook_async_auxiliary()
