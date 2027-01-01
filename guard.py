@@ -126,7 +126,8 @@ def _retarget(request: httpx.Request, router: RouterHTTPClient, content: bytes |
         raise TinfoilRefused(f"Refused a Tinfoil request to {request.url.host}: only the verified router is allowed.")
     origin = httpx.URL(router.base_url)
     url = request.url.copy_with(scheme=origin.scheme, host=origin.host, port=origin.port)
-    headers = [(k, v) for k, v in request.headers.multi_items() if k.lower() != "host"]
+    headers = request.headers.copy()
+    headers["Host"] = origin.netloc.decode("ascii")
     if content is not None:
         return httpx.Request(request.method, url, headers=headers, content=content, extensions=request.extensions)
     return httpx.Request(request.method, url, headers=headers, stream=request.stream, extensions=request.extensions)
